@@ -1,0 +1,462 @@
+---
+title: "NYPD data analysis"
+author: ''
+date: "2026-02-21"
+output:
+  pdf_document: default
+  html_document: default
+---
+
+```{r setup, include=FALSE, warning=FALSE, message=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+In this project, (1) i wanted to show how the crime rate changed from 2006 to 2024 ; (2) crime rate change by year by BORO; (3) which gender, age are most doing the crime and who are the victims, (4) finally, i want to show a calendar plot to show the distribution of crime by date; (5) I have also performed a  Poisson regression model with an interaction between year and borough (BORO) was fitted to yearly crime counts. 
+
+# Library
+```{r,warning=FALSE, message=FALSE, echo=TRUE}
+library(dplyr)
+library(tidyr)
+library(lubridate)
+library(ggplot2)
+library(readr)
+```
+
+# Read Data File
+```{r}
+#nypd<-read.csv("C:/Users/Alina Afroz/Dropbox/PC #(2)/Downloads/NYPD_Shooting_Incident_Data__Historic_.csv")
+#library(readr)
+
+nypd <- read_csv(
+  "https://data.cityofnewyork.us/api/views/833y-fsy8/rows.csv?accessType=DOWNLOAD",
+  show_col_types = FALSE
+)
+
+```
+
+# Structure of the NYPD crime Data
+```{r}
+nypd <- nypd %>%
+  mutate(
+    occur_date = mdy(OCCUR_DATE),   # "08/09/2021" = Aug 9, 2021
+    year = year(occur_date)
+  )
+
+str(nypd)
+```
+
+# Dimention of the data 
+
+Here,we have 29744 observations and 21 variables in NYPD data (2004–2024)
+
+```{r}
+dim(nypd)
+```
+
+
+# Number of crimes reported by Year 
+
+The number of crime records changes noticeably from year to year in the NYPD dataset (2006–2024).The highest count was recorded in 2006, and the numbers generally decreased throughout the 2010s, reaching the lowest level in 2018.The counts then increased sharply in 2020 and 2021,before declining again from 2022 to 2024.Overall,the pattern shows a long-term decrease with a short rise in the early 2020s.
+
+
+```{r}
+table(nypd$year)
+``` 
+
+# Barplot of number of crime by Year
+
+
+```{r}
+
+year_counts <- table(nypd$year)
+
+barplot(year_counts,
+        main = "Number of Records by Year",
+        xlab = "Year",
+        ylab = "Count",
+        las = 2,
+    col = rainbow(length(year_counts))
+    )
+
+```
+
+
+
+
+# Distribution of perpetrator race 
+
+This table summarizes the PERP_RACE categories in the NYPD dataset.Most records are listed as BLACK,while a large number of cases also appear as blank,(null),or UNKNOWN,which means race information is missing or not recorded in many entries.Among the reported categories,WHITE HISPANIC and BLACK HISPANIC also make up notable portions,while WHITE,ASIAN/PACIFIC ISLANDER,and AMERICAN INDIAN/ALASKAN NATIVE have much smaller counts.Because of the many missing or unclear entries,the race distribution should be interpreted with caution.
+
+
+```{r}
+table(nypd$PERP_RACE)
+```
+
+
+# Barplot of distribution of perpetrator race 
+
+
+```{r}
+library(dplyr)
+library(ggplot2)
+
+race_df <- nypd %>%
+  filter(!is.na(PERP_RACE)) %>%
+  count(PERP_RACE, name = "n") %>%
+  arrange(desc(n))
+
+p_race <- ggplot(race_df, aes(x = reorder(PERP_RACE, n), y = n, fill = PERP_RACE)) +
+  geom_col(width = 0.75, show.legend = FALSE) +
+  coord_flip() +
+  labs(
+    title = "Perpetrator Race Distribution",
+    x = "PERP_RACE",
+    y = "Count"
+  ) +
+  theme_minimal(base_size = 12)
+
+p_race
+```
+
+
+
+# Distribution of perpetrator sex 
+
+This table shows the distribution of PERP_SEX in the NYPD dataset.Most records are recorded as male(M),while female(F) appears in a much smaller number of cases.The table also contains unknown(U),(null),and blank entries,indicating that sex information is missing for many records.These missing values should be considered when interpreting the results.
+
+
+```{r}
+table(nypd$PERP_SEX)
+```
+
+
+# Barplot of distribution of perpetrator sex 
+
+
+```{r}
+sex_df <- nypd %>%
+  filter(!is.na(PERP_SEX)) %>%
+  count(PERP_SEX, name = "n")
+
+p_sex <- ggplot(sex_df, aes(x = PERP_SEX, y = n, fill = PERP_SEX)) +
+  geom_col(width = 0.7, show.legend = FALSE) +
+  labs(
+    title = "Perpetrator Sex Distribution",
+    x = "PERP_SEX",
+    y = "Count"
+  ) +
+  theme_minimal(base_size = 12)
+
+p_sex
+```
+
+
+
+# Distribution of perpetrator age groups 
+
+This table shows the distribution of PERP_AGE_GROUP in the NYPD dataset.Most records are in the 18–24 and 25–44 groups,while smaller numbers appear in <18, 45–64, and 65+.It also includes many UNKNOWN,(null),and blank entries,which means age information is missing for a large number of records.
+
+
+
+```{r}
+table(nypd$PERP_AGE_GROUP)
+```
+
+
+
+# Barplot of distribution of perpetrator age groups
+
+
+```{r}
+
+age_order <- c("<18", "18-24", "25-44", "45-64", "65+")
+
+age_df <- nypd %>%
+  filter(!is.na(PERP_AGE_GROUP)) %>%
+   filter(PERP_AGE_GROUP %in% age_order) %>%
+  count(PERP_AGE_GROUP, name = "n")
+
+
+age_df <- age_df %>%
+  mutate(PERP_AGE_GROUP = factor(PERP_AGE_GROUP, levels = age_order))
+
+p_age <- ggplot(age_df, aes(x = PERP_AGE_GROUP, y = n, fill = PERP_AGE_GROUP)) +
+  geom_col(width = 0.7, show.legend = FALSE) +
+  labs(
+    title = "Perpetrator Age Group Distribution",
+    x = "PERP_AGE_GROUP",
+    y = "Count"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+p_age
+```
+
+
+
+
+# Victim sex distribution
+
+The victim sex distribution shows that most records are listed as male (M = 26,841).A much smaller number are listed as female (F = 2,891), and only a few are recorded as unknown (U = 12).This means the dataset is dominated by male victims.
+
+
+```{r}
+table(nypd$VIC_SEX)
+```
+
+
+
+# Victim age-group distribution
+
+For victim age group,the highest counts appear in 25–44 (13,563) and 18–24 (10,677).The next largest groups are <18 (3,081) and 45–64 (2,118),while 65+ (236) is the smallest.There are also 68 unknown entries and one unusual value (1022 = 1),which suggests there may still be a small coding issue in the age-group field.
+
+
+
+```{r}
+table(nypd$VIC_AGE_GROUP)
+```
+
+
+# Barplot of Victim age-group distribution
+
+```{r}
+library(dplyr)
+library(ggplot2)
+
+# --- VICTIMs SEX bar plot ---
+sex_df <- nypd %>%
+  filter(!is.na(VIC_SEX)) %>%
+  count(VIC_SEX, name = "n")
+
+ggplot(sex_df, aes(x = VIC_SEX, y = n, fill = VIC_SEX)) +
+  geom_col(width = 0.7, show.legend = FALSE) +
+  labs(
+    title = "Victim Sex Distribution",
+    x = "VIC_SEX",
+    y = "Count"
+  ) +
+  theme_minimal(base_size = 12)
+
+# --- VICTIMs AGE_GROUP bar plot ---
+age_order <- c("<18", "18-24", "25-44", "45-64", "65+")
+age_df <- nypd %>%
+  filter(!is.na(VIC_AGE_GROUP)) %>%
+  filter(VIC_AGE_GROUP %in% age_order) %>%
+  count(VIC_AGE_GROUP, name = "n")
+
+
+age_df <- age_df %>%
+  mutate(VIC_AGE_GROUP = factor(VIC_AGE_GROUP, levels = age_order))
+
+ggplot(age_df, aes(x = VIC_AGE_GROUP, y = n, fill = VIC_AGE_GROUP)) +
+  geom_col(width = 0.7, show.legend = FALSE) +
+  labs(
+    title = "Victim Age Group Distribution",
+    x = "VIC_AGE_GROUP",
+    y = "Count"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+
+
+# Number of crimes reported by Boro
+
+The BORO totals show that crime records are concentrated in Brooklyn (11,685) and the Bronx (8,834). Queens (4,426) and Manhattan (3,977) have fewer records, and Staten Island (822) has the lowest count.
+
+
+```{r}
+table(nypd$BORO)
+```
+
+# Barplot of number of crime reported by BORO
+
+```{r}
+nypd %>%
+  count(BORO) %>%
+  ggplot(aes(reorder(BORO, n), n, fill = BORO)) +
+  geom_col() +
+  coord_flip() +
+  labs(
+    title = "Total Shooting Incidents by BORO",
+    x = "BORO",
+    y = "Number of Shootings"
+  ) +
+  theme_minimal()
+```
+
+# Number of crimes reported by BORO and Year
+
+The BORO-by-year table shows a similar pattern over time: Brooklyn and the Bronx remain the highest in most years,while Staten Island stays the lowest.In many BORO,counts drop during much of the 2010s,rise again around 2020–2021, and then decline in 2022–2024.
+
+```{r}
+table(nypd$BORO,nypd$year)
+```
+                                                  
+# Barplot of crimes reported by BORO and Year                
+
+                                                  
+```{r}
+library(dplyr)
+library(ggplot2)
+
+plot_df <- nypd %>%
+  filter(!is.na(BORO), !is.na(year)) %>%
+  count(year, BORO)
+
+plot_df$year <- factor(plot_df$year, levels = sort(unique(plot_df$year)))
+
+ggplot(plot_df, aes(x = year, y = n, fill = BORO)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.75) +
+  labs(
+    title = "NYPD Counts by Year and BORO",
+    x = "Year",
+    y = "Count",
+    fill = "BORO"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+```
+
+
+# Calendar heatmap of crime by date for 2024
+
+The 2024 calendar heatmap gives a day-by-day view of crime counts and helps show when activity is higher or lower during the year. It is useful for seeing short-term clustering and comparing daily patterns across BORO.
+
+
+
+```{r, warning=FALSE, message=FALSE}
+
+
+nypd <- nypd %>%
+  mutate(occur_date = as.Date(occur_date))  
+
+plot_calendar_boro_year <- function(data, year_sel) {
+  boro_levels <- sort(unique(na.omit(data$BORO)))
+
+  df_year <- data %>%
+    filter(!is.na(occur_date), !is.na(BORO)) %>%
+    filter(year == year_sel | lubridate::year(occur_date) == year_sel) %>%
+    mutate(
+      date = as.Date(occur_date),
+      BORO = BORO
+    ) %>%
+    count(BORO, date, name = "n")
+  
+  full_dates <- tibble(
+    date = seq.Date(
+      from = as.Date(paste0(year_sel, "-01-01")),
+      to   = as.Date(paste0(year_sel, "-12-31")),
+      by   = "day"
+    )
+  )
+  
+  plot_df <- tidyr::crossing(BORO = boro_levels, full_dates) %>%
+    left_join(df_year, by = c("BORO", "date")) %>%
+    mutate(n = replace_na(n, 0)) %>%
+    mutate(
+      month = factor(month(date, label = TRUE, abbr = TRUE),
+                     levels = month.abb, ordered = TRUE),
+      dow = wday(date, label = TRUE, abbr = TRUE, week_start = 1),  
+      week_in_month = ((day(date) + wday(floor_date(date, "month"), week_start = 1) - 2) %/% 7) + 1
+    )
+  
+  ggplot(plot_df, aes(x = week_in_month, y = dow, fill = n)) +
+  geom_tile(color = "white", linewidth = 0.25) +
+  facet_grid(BORO ~ month) +
+  scale_y_discrete(limits = rev) +  # puts Mon at top
+  scale_fill_distiller(palette = "Reds", direction = 1, trans = "sqrt") +
+  labs(
+    title = paste("NYPD Calendar Heatmap by BORO -", year_sel),
+    x = "Week of Month",
+    y = NULL,
+    fill = "Count"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    panel.grid = element_blank(),
+    strip.text = element_text(face = "bold"),
+    axis.text.x = element_text(size = 8)
+  )
+}
+
+p2006 <- plot_calendar_boro_year(nypd, 2006)
+p2024 <- plot_calendar_boro_year(nypd, 2024)
+
+p2006
+p2024
+```
+
+
+
+# Poisson  Reression model 
+
+At first, we run a Poisson regression model because the outcome variable in this analysis is a count (number of crimes), which is not well suited for standard linear regression. 
+
+A Poisson regression model with an interaction between year and borough (BORO) was fitted to yearly crime counts. The results show that year is a significant predictor of crime counts (p = 0.001), indicating an overall time trend in the reference borough (likely Bronx, depending on factor coding). Borough effects are also significant, with Brooklyn having higher counts than the reference borough, while Manhattan, Queens, and Staten Island have significantly lower counts.
+
+The interaction term was included to test whether the time trend differs by borough. Although the Brooklyn × year interaction was individually significant (p = 0.017), the overall interaction test comparing the interaction model to the main-effects model was not statistically significant (Deviance = 6.67, df = 4, p = 0.154). This suggests that, overall, allowing separate yearly slopes by borough does not substantially improve model fit, and the simpler model (year + BORO) may be preferred for interpretation.
+
+In practical terms (on the log scale), the estimated yearly increase for the reference borough is positive. Converting to rate ratios, the model suggests roughly a 1.6% increase per year in the reference borough, with somewhat larger estimated yearly increases in other boroughs when interaction terms are added, although most of those slope differences are not statistically significant.
+
+Important model-fit note
+
+The residual deviance suggests overdispersion or lack of fit for a Poisson model. This means the Poisson assumption may be too strict for these data. A negative binomial model or a nonlinear model would likely provide a better fit, especially given the visible rise around 2020–2021
+
+
+
+```{r}
+
+names(nypd) <- trimws(names(nypd))
+
+if (!"occur_date" %in% names(nypd) && "OCCUR_DATE" %in% names(nypd)) {
+  nypd <- nypd %>% rename(occur_date = OCCUR_DATE)
+}
+
+if (!"BORO" %in% names(nypd) && "boro" %in% names(nypd)) {
+  nypd <- nypd %>% rename(BORO = boro)
+}
+
+nypd2 <- nypd %>%
+  mutate(
+    occur_date = as.Date(occur_date),   
+    year = as.integer(format(occur_date, "%Y"))
+  )
+
+
+crime_counts <- nypd2 %>%
+  filter(!is.na(year), !is.na(BORO)) %>%
+  mutate(BORO = factor(BORO)) %>%
+  count(year, BORO, name = "crime_count") %>%
+  complete(year, BORO, fill = list(crime_count = 0)) %>%
+  arrange(BORO, year)
+
+crime_counts
+
+
+# Poisson Regression
+
+pois_fit_int <- glm(
+  crime_count ~ year * BORO,
+  data = crime_counts,
+  family = poisson(link = "log")
+)
+
+summary(pois_fit_int)
+```
+
+
+
+# Conclusion
+
+This NYPD data analysis shows clear differences in crime patterns across time, boroughs, and demographic groups. Crime counts varied substantially by year, with an overall decline through much of the 2010s, a noticeable increase around 2020–2021, and a decline again in recent years. Brooklyn and the Bronx consistently had the highest numbers of reported crimes, while Staten Island had the lowest. The perpetrator summaries also showed that most recorded perpetrators were male and were concentrated in the 18–24 and 25–44 age groups. Overall, the analysis provides a useful descriptive overview of long-term crime patterns in NYC and a strong foundation for more advanced modeling.
+
+# Potential Biases and Limitations
+
+This analysis may be affected by several sources of bias. First, the dataset contains missing, null, blank, and unknown values (especially in perpetrator race, sex, and age fields), which can affect the accuracy of demographic summaries. Second, some variables contain coding/data entry errors (e.g., unusual values in PERP_AGE_GROUP), which may introduce misclassification if not fully cleaned. Third, the data reflect reported and recorded crimes, not all crimes that occurred, so the results may be influenced by underreporting, policing practices, and changes in reporting behavior over time. Fourth, comparisons across boroughs are based on raw counts, not population-adjusted rates, so larger boroughs may naturally have more records. Finally, changes in policy, enforcement, or data collection methods across years may also influence observed trends.
+
+
+
